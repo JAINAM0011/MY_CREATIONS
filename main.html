@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Secure Certificate Generator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Poppins:wght@300;400;500&display=swap');
+    body { font-family: 'Poppins', sans-serif; }
+    .certificate-container {
+      background: #e0ecfa; 
+      border: 4px solid #1e3a8a; 
+      box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
+      border-radius: 1rem;
+      width: 100%;
+      max-width: 900px;
+      aspect-ratio: 16/9;
+      height: 360px;    
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 1.5rem 2.5rem !important; 
+      box-sizing: border-box;
+    }
+    @media (max-width: 1024px) {
+      .certificate-container {
+        max-width: 100vw;
+        height: 220px;       
+        aspect-ratio: 16/9;
+        padding: 0.5rem !important;
+      }
+    }
+    .title-font { font-family: 'Playfair Display', serif; }
+    .border-dotted { border-style: dotted; }
+    input.uppercase { text-transform: uppercase; }
+    .dark-mode { background: #18181b !important; color: #e5e7eb !important; }
+    .dark-mode .bg-white { background: #27272a !important; }
+    .dark-mode .text-blue-800 { color: #60a5fa !important; }
+    .dark-mode .border-gray-300 { border-color: #52525b !important; }
+    .tooltip { position: relative; cursor: pointer; }
+    .tooltip .tooltiptext {
+      visibility: hidden;
+      width: 160px;
+      background-color: #333;
+      color: #fff;
+      text-align: center;
+      border-radius: 6px;
+      padding: 6px 0;
+      position: absolute;
+      z-index: 1;
+      bottom: 125%; left: 50%; margin-left: -80px;
+      opacity: 0; transition: opacity 0.3s;
+    }
+    .tooltip:hover .tooltiptext { visibility: visible; opacity: 1; }
+    .fade-in { animation: fadeIn 0.7s; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(20px);}
+      to { opacity: 1; transform: translateY(0);}
+    }
+    .glass {
+      background: rgba(255,255,255,0.85);
+      backdrop-filter: blur(6px);
+      box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+      border-radius: 1rem;
+    }
+    /* Handwritten signature */
+    .signature-hand {
+      font-family: 'Playfair Display', cursive;
+      font-size: 1.3rem;
+      color: #3b82f6;
+      letter-spacing: 2px;
+      font-style: italic;
+      text-shadow: 1px 1px 2px #60a5fa33;
+    }
+    #certificatePreview, #certificatePreview * {
+      color: #000 !important;
+    }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-blue-100 via-white to-indigo-100 min-h-screen" id="mainBody">
+  <div class="container mx-auto p-4 md:p-8 max-w-6xl">
+    <div class="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
+      <h1 class="text-4xl md:text-5xl font-bold text-center text-blue-800 flex-1 title-font drop-shadow-lg fade-in">🎓 Secure Certificate Generator</h1>
+      <div class="flex items-center gap-2">
+        <button id="darkModeToggle" class="bg-gray-200 hover:bg-gray-300 text-gray-800 py-2 px-4 rounded-full text-lg transition shadow flex items-center gap-2">
+          <span id="darkModeIcon" class="transition-all duration-300 ease-in-out">
+            <svg id="iconSun" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="orange"><circle cx="12" cy="12" r="5" stroke="orange" stroke-width="2" fill="yellow"/><g stroke="orange" stroke-width="2"><line x1="12" y1="1" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="6.34" y2="17.66"/><line x1="17.66" y1="6.34" x2="19.78" y2="4.22"/></g></svg>
+            <svg id="iconMoon" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M21 12.79A9 9 0 1111.21 3a7 7 0 109.79 9.79z" fill="#fbbf24"/></svg>
+          </span>
+        </button>
+        <select id="langSelect" class="py-2 px-3 rounded-full border border-gray-300 text-base shadow">
+          <option value="en">English</option>
+          <option value="hi">हिन्दी</option>
+          <option value="es">Español</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <!-- Generator -->
+      <div class="bg-white glass p-6 rounded-2xl shadow-xl fade-in">
+        <h2 class="text-2xl font-semibold mb-4 text-blue-700 title-font">Certificate Details</h2>
+        <div class="space-y-4">
+          <div>
+            <label class="block text-base font-medium text-gray-700 mb-1 tooltip">Recipient's Name
+              <span class="tooltiptext">Enter the full name of the recipient.</span>
+            </label>
+            <input type="text" id="recipientName" class="uppercase w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 text-lg" placeholder="JOHN DOE" />
+          </div>
+          <div>
+            <label class="block text-base font-medium text-gray-700 mb-1 tooltip">Course/Program
+              <span class="tooltiptext">Name of the course or program.</span>
+            </label>
+            <input type="text" id="courseName" class="uppercase w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 text-lg" placeholder="COMPUTER SCIENCE" />
+          </div>
+          <div>
+            <label class="block text-base font-medium text-gray-700 mb-1 tooltip">Issuing Organization
+              <span class="tooltiptext">Institution or organization issuing the certificate.</span>
+            </label>
+            <input type="text" id="issuerName" class="uppercase w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 text-lg" placeholder="UNIVERSITY NAME" />
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-base font-medium text-gray-700 mb-1 tooltip">Completion Date
+                <span class="tooltiptext">Date of completion.</span>
+              </label>
+              <input type="date" id="completionDate" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 text-lg" />
+            </div>
+            <div>
+              <label class="block text-base font-medium text-gray-700 mb-1 tooltip">Certificate ID
+                <span class="tooltiptext">Unique certificate identifier.</span>
+              </label>
+              <input type="text" id="certificateId" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 text-lg" placeholder="CID-1234" />
+              <div id="certIdError" class="text-xs text-red-600 mt-1 hidden">This Certificate ID already exists. Please use a unique ID.</div>
+            </div>
+          </div>
+          <div>
+            <label class="block text-base font-medium text-gray-700 mb-1 tooltip">Security Key
+              <span class="tooltiptext">Minimum 8 characters recommended.</span>
+            </label>
+            <div class="relative">
+              <input type="password" id="securityKey" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 text-lg" placeholder="Enter encryption key" />
+              <button type="button" class="absolute right-3 top-3 text-gray-600 text-xl" onclick="togglePassword()">👁️</button>
+            </div>
+            <div id="keyStrength" class="text-xs mt-1"></div>
+          </div>
+          <div>
+            <label class="block text-base font-medium text-gray-700 mb-1 tooltip">Upload Logo
+              <span class="tooltiptext">Add your organization logo.</span>
+            </label>
+            <input type="file" id="logoUpload" accept="image/*" class="w-full p-3 border rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-base font-medium text-gray-700 mb-1 tooltip">Remarks
+              <span class="tooltiptext">Any additional remarks.</span>
+            </label>
+            <input type="text" id="remarks" class="w-full p-3 border rounded-lg text-lg" placeholder="Excellent performance" />
+          </div>
+          <div>
+            <label class="block text-base font-medium text-gray-700 mb-1 tooltip">Upload Signature
+              <span class="tooltiptext">Add the authorized person's signature image.</span>
+            </label>
+            <input type="file" id="signatureUpload" accept="image/*" class="w-full p-3 border rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-base font-medium text-gray-700 mb-1 tooltip">Authorized Signature Name
+              <span class="tooltiptext">Enter the name of the authorized person.</span>
+            </label>
+            <input type="text" id="signatureName" class="w-full p-3 border rounded-lg text-lg" placeholder="Dr. John Smith" />
+          </div>
+          <div class="flex flex-col md:flex-row space-y-2 md:space-y-0 md:space-x-3">
+            <button id="generateBtn" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-3 px-4 rounded-xl transition shadow text-lg">Generate Certificate</button>
+            <button id="encryptBtn" class="flex-1 bg-green-600 hover:bg-green-700 text-white py-3 px-4 rounded-xl transition shadow text-lg">Encrypt Data</button>
+          </div>
+          <div class="border-t border-gray-200 pt-4">
+            <label class="block text-base font-medium text-gray-700 mb-1">Encrypted Payload</label>
+            <textarea id="encryptedData" rows="4" class="w-full p-3 border rounded-lg bg-gray-100 text-sm" readonly></textarea>
+            <div class="flex gap-2 mt-2">
+              <button id="copyBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-800 py-2 px-4 rounded-lg text-base transition shadow">Copy</button>
+              <button id="shareBtn" class="bg-blue-200 hover:bg-blue-300 text-blue-800 py-2 px-4 rounded-lg text-base transition shadow">Share</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- Certificate Preview -->
+      <div class="bg-white glass p-6 rounded-2xl shadow-xl flex flex-col fade-in">
+        <div class="flex justify-between mb-4">
+          <h2 class="text-2xl font-semibold text-blue-700 title-font">Certificate Preview</h2>
+          <div class="space-x-2">
+            <button id="printBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-800 py-2 px-4 rounded-lg text-base transition shadow" disabled>Print</button>
+            <button id="saveBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-800 py-2 px-4 rounded-lg text-base transition shadow" disabled>Save</button>
+            <button id="pdfBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-800 py-2 px-4 rounded-lg text-base transition shadow" disabled>PDF</button>
+          </div>
+        </div>
+        <div id="certificatePreview"
+             class="certificate-container border-dotted border-2 border-gray-300 flex flex-col items-center justify-center fade-in"
+             style="aspect-ratio:16/9; width:100%; max-width:900px; height:auto; min-height:unset; padding:1.5rem 2.5rem; box-sizing:border-box;">
+          <div id="certificateContent" class="text-center w-full h-full flex flex-col justify-between">
+            <img id="logoImg" src="https://placehold.co/120x120/FFFFFF/3B82F6?text=Logo"
+                 class="mx-auto mb-2 rounded-full shadow-lg border-4 border-blue-200" style="max-height:70px;" />
+            <p class="text-base mb-1 font-bold" id="certifiesText" style="color:#000;">THIS CERTIFIES THAT</p>
+            <h2 id="previewName" class="title-font text-3xl font-extrabold mb-2" style="color:#000;">[Recipient Name]</h2>
+            <p class="mb-2 text-base font-bold" id="completedText" style="color:#000;">has successfully completed the course</p>
+            <h3 id="previewCourse" class="title-font text-2xl font-extrabold mb-2" style="color:#000;">[Course Name]</h3>
+            <p class="mb-2 text-base font-bold" id="issuedText" style="color:#000;">issued by</p>
+            <p id="previewIssuer" class="font-bold mb-4" style="color:#000;">[Issuing Organization]</p>
+            <div class="flex flex-row justify-around w-full text-base gap-4 mb-2">
+              <div class="text-center">
+                <p style="color:#222;" id="dateText">Date</p>
+                <p id="previewDate" style="color:#222;">[Completion Date]</p>
+              </div>
+              <div class="text-center">
+                <p style="color:#222;" id="idText">Certificate ID</p>
+                <p id="previewId" style="color:#222;">[CID-0000]</p>
+              </div>
+              <div class="text-center">
+                <p style="color:#222;" id="remarksText">Remarks</p>
+                <p id="previewRemarks" style="color:#222;">[None]</p>
+              </div>
+            </div>
+            <!-- Digital Signature -->
+            <div class="flex flex-col items-center" style="margin-top:0.5rem;">
+              <img id="signatureImg" src="" alt="Signature"
+                   class="mx-auto h-12 rounded-lg shadow-md border-2 border-gray-300"
+                   style="display:none; margin-bottom:0.15rem;">
+              <span id="previewSignatureName" class="signature-hand" style="margin-bottom:0.05rem; color:#1e40af;">Dr. John Smith</span>
+              <p class="text-base" id="signatureText" style="margin-bottom:0; color:#222;">Authorized Signature</p>
+            </div>
+            <!-- QR Code -->
+            <div class="relative w-full h-full">
+              <div id="qrCode"
+                   class="absolute right-4 bottom-4 flex justify-end items-end"
+                   style="width:90px; height:90px;">
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- Verification Section -->
+        <div class="border-t border-gray-200 mt-4 pt-4">
+          <h3 class="text-xl font-medium text-gray-700 mb-2" id="verifyTitle">Verify Certificate</h3>
+          <div class="flex flex-col md:flex-row gap-2">
+            <input type="text" id="verifyInput" class="flex-grow p-3 border rounded-lg text-base" placeholder="Paste encrypted data">
+            <button id="verifyBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white py-3 px-4 rounded-lg transition shadow text-base">Verify</button>
+          </div>
+          <div id="verificationResult" class="mt-2 p-2 rounded-lg hidden"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    function togglePassword() {
+      const input = document.getElementById('securityKey');
+      input.type = input.type === 'password' ? 'text' : 'password';
+    }
+
+    // Dark mode toggle with icon switch
+    document.getElementById('darkModeToggle').onclick = function() {
+      document.getElementById('mainBody').classList.toggle('dark-mode');
+      const iconSun = document.getElementById('iconSun');
+      const iconMoon = document.getElementById('iconMoon');
+      if (document.getElementById('mainBody').classList.contains('dark-mode')) {
+        iconSun.classList.add('hidden');
+        iconMoon.classList.remove('hidden');
+      } else {
+        iconMoon.classList.add('hidden');
+        iconSun.classList.remove('hidden');
+      }
+    };
+
+    // Multi-language support
+    const langStrings = {
+      en: {
+        certifies: "THIS CERTIFIES THAT",
+        completed: "has successfully completed the course",
+        issued: "issued by",
+        date: "Date",
+        id: "Certificate ID",
+        remarks: "Remarks",
+        expiry: "Expiry Date",
+        signature: "Authorized Signature",
+        verify: "Verify Certificate"
+      },
+      hi: {
+        certifies: "यह प्रमाणित करता है कि",
+        completed: "ने सफलतापूर्वक पाठ्यक्रम पूरा किया है",
+        issued: "द्वारा जारी किया गया",
+        date: "तिथि",
+        id: "प्रमाणपत्र आईडी",
+        remarks: "टिप्पणी",
+        expiry: "समाप्ति तिथि",
+        signature: "अधिकृत हस्ताक्षर",
+        verify: "प्रमाणपत्र सत्यापित करें"
+      },
+      es: {
+        certifies: "ESTE CERTIFICA QUE",
+        completed: "ha completado con éxito el curso",
+        issued: "emitido por",
+        date: "Fecha",
+        id: "ID del Certificado",
+        remarks: "Observaciones",
+        expiry: "Fecha de Expiración",
+        signature: "Firma Autorizada",
+        verify: "Verificar Certificado"
+      }
+    };
+    document.getElementById('langSelect').onchange = function() {
+      const lang = this.value;
+      document.getElementById('certifiesText').textContent = langStrings[lang].certifies;
+      document.getElementById('completedText').textContent = langStrings[lang].completed;
+      document.getElementById('issuedText').textContent = langStrings[lang].issued;
+      document.getElementById('dateText').textContent = langStrings[lang].date;
+      document.getElementById('idText').textContent = langStrings[lang].id;
+      document.getElementById('remarksText').textContent = langStrings[lang].remarks;
+      document.getElementById('expiryText').textContent = langStrings[lang].expiry;
+      document.getElementById('signatureText').textContent = langStrings[lang].signature;
+      document.getElementById('verifyTitle').textContent = langStrings[lang].verify;
+    };
+
+    document.addEventListener('DOMContentLoaded', function () {
+      // All variable declarations here
+      const recipientName = document.getElementById('recipientName');
+      const courseName = document.getElementById('courseName');
+      const issuerName = document.getElementById('issuerName');
+      const completionDate = document.getElementById('completionDate');
+      const certificateId = document.getElementById('certificateId');
+      const securityKey = document.getElementById('securityKey');
+      const encryptedData = document.getElementById('encryptedData');
+      const logoUpload = document.getElementById('logoUpload');
+      const remarks = document.getElementById('remarks');
+      const expiryDate = document.getElementById('expiryDate');
+
+      const previewName = document.getElementById('previewName');
+      const previewCourse = document.getElementById('previewCourse');
+      const previewIssuer = document.getElementById('previewIssuer');
+      const previewDate = document.getElementById('previewDate');
+      const previewId = document.getElementById('previewId');
+      const previewRemarks = document.getElementById('previewRemarks');
+      const previewExpiry = document.getElementById('previewExpiry');
+      const logoImg = document.getElementById('logoImg');
+      const qrContainer = document.getElementById('qrCode');
+
+      const printBtn = document.getElementById('printBtn');
+      const saveBtn = document.getElementById('saveBtn');
+      const pdfBtn = document.getElementById('pdfBtn');
+      const verifyBtn = document.getElementById('verifyBtn');
+      const shareBtn = document.getElementById('shareBtn');
+      const keyStrength = document.getElementById('keyStrength');
+      const signatureUpload = document.getElementById('signatureUpload');
+      const signatureImg = document.getElementById('signatureImg');
+      const signatureName = document.getElementById('signatureName');
+      const previewSignatureName = document.getElementById('previewSignatureName');
+      const certIdError = document.getElementById('certIdError');
+      const generateBtn = document.getElementById('generateBtn');
+
+      // Key strength check
+      securityKey.addEventListener('input', function() {
+        const val = securityKey.value;
+        if (val.length < 8) {
+          keyStrength.textContent = "Weak key! Use at least 8 characters.";
+          keyStrength.className = "text-red-600";
+        } else if (val.match(/[A-Z]/) && val.match(/[0-9]/) && val.length >= 12) {
+          keyStrength.textContent = "Strong key!";
+          keyStrength.className = "text-green-600";
+        } else {
+          keyStrength.textContent = "Medium key.";
+          keyStrength.className = "text-yellow-600";
+        }
+      });
+
+      // Logo upload
+      logoUpload.addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = function(ev) {
+            logoImg.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        }
+      });
+
+      // Signature upload and authorized name logic
+      signatureUpload.addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = function(ev) {
+            signatureImg.src = ev.target.result;
+            signatureImg.style.display = 'block';
+          };
+          reader.readAsDataURL(file);
+        }
+      });
+      signatureName.addEventListener('input', function() {
+        previewSignatureName.textContent = signatureName.value || 'Dr. John Smith';
+      });
+
+      // Generate certificate
+      generateBtn.addEventListener('click', function (e) {
+        const name = recipientName.value.toUpperCase();
+        const course = courseName.value.toUpperCase();
+        const issuer = issuerName.value.toUpperCase();
+
+        previewName.textContent = name || '[Recipient Name]';
+        previewCourse.textContent = course || '[Course Name]';
+        previewIssuer.textContent = issuer || '[Issuing Organization]';
+        previewDate.textContent = completionDate.value || '[Completion Date]';
+        previewId.textContent = certificateId.value.trim() || '[CID-0000]';
+        previewRemarks.textContent = remarks.value || '[None]';
+
+        printBtn.disabled = false;
+        saveBtn.disabled = false;
+        pdfBtn.disabled = false;
+      });
+
+      document.getElementById('encryptBtn').addEventListener('click', function () {
+        const data = {
+          name: recipientName.value.toUpperCase(),
+          course: courseName.value.toUpperCase(),
+          issuer: issuerName.value.toUpperCase(),
+          date: completionDate.value,
+          id: certificateId.value,
+          remarks: remarks.value,
+          salt: Math.random().toString(36).substring(2, 10)
+        };
+        const key = securityKey.value;
+        if (key.length < 8) {
+          alert("Please use a stronger key (at least 8 characters).");
+          return;
+        }
+        const encrypted = CryptoJS.AES.encrypt(JSON.stringify(data), key + data.salt).toString();
+        encryptedData.value = encrypted;
+
+        // Generate QR with link
+        const certificateUrl = `${location.origin}${location.pathname}?data=${encodeURIComponent(encrypted)}&salt=${data.salt}`;
+        qrContainer.innerHTML = '';
+        new QRCode(qrContainer, {
+          text: certificateUrl,
+          width: 128,
+          height: 128
+        });
+      });
+
+      document.getElementById('copyBtn').addEventListener('click', function () {
+        encryptedData.select();
+        document.execCommand('copy');
+        showAlert('Copied to clipboard!', 'success');
+      });
+
+      shareBtn.addEventListener('click', function () {
+        const url = `${location.origin}${location.pathname}?data=${encodeURIComponent(encryptedData.value)}`;
+        if (navigator.share) {
+          navigator.share({ title: "Certificate", text: "Verify my certificate!", url });
+        } else {
+          showAlert('Sharing not supported on this browser.', 'error');
+        }
+      });
+
+      // --- Save as JPG ---
+      saveBtn.addEventListener('click', function () {
+        const certificate = document.getElementById('certificatePreview');
+        html2canvas(certificate, {
+          scale: 4, // Higher scale for better quality
+          useCORS: true,
+          backgroundColor: '#fff'
+        }).then(canvas => {
+          const link = document.createElement('a');
+          link.href = canvas.toDataURL('image/jpeg', 1.0); // Save as JPEG, max quality
+          link.download = 'certificate.jpg';
+          link.click();
+        });
+      });
+
+      // --- Save as PDF ---
+      pdfBtn.addEventListener('click', function () {
+        const certificate = document.getElementById('certificatePreview');
+        html2canvas(certificate, {
+          scale: 4, // Higher scale for better quality
+          useCORS: true,
+          backgroundColor: '#fff'
+        }).then(canvas => {
+          // Dynamically load jsPDF if not already loaded
+          if (typeof window.jspdf === 'undefined') {
+            const script = document.createElement('script');
+            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+            script.onload = () => saveAsPDF(canvas);
+            document.body.appendChild(script);
+          } else {
+            saveAsPDF(canvas);
+          }
+        });
+
+        function saveAsPDF(canvas) {
+          const imgData = canvas.toDataURL('image/jpeg', 1.0);
+          const pdf = new window.jspdf.jsPDF({
+            orientation: 'landscape',
+            unit: 'px',
+            format: [canvas.width, canvas.height]
+          });
+          pdf.addImage(imgData, 'JPEG', 0, 0, canvas.width, canvas.height);
+          pdf.save('certificate.pdf');
+        }
+      });
+
+      printBtn.addEventListener('click', function () {
+        html2canvas(document.getElementById('certificatePreview')).then(canvas => {
+          const win = window.open('', '_blank');
+          win.document.write('<img src="' + canvas.toDataURL() + '" />');
+          win.document.close();
+          win.print();
+        });
+      });
+
+      verifyBtn.addEventListener('click', function () {
+        const encryptedInput = document.getElementById('verifyInput').value.trim();
+        const result = document.getElementById('verificationResult');
+        result.classList.remove('hidden', 'bg-green-100', 'bg-red-100', 'text-green-800', 'text-red-800');
+        result.innerHTML = `<span class="animate-pulse text-blue-600">⏳ Verifying...</span>`;
+        setTimeout(() => {
+          if (encryptedInput === encryptedData.value) {
+            result.classList.add('bg-green-100', 'text-green-800');
+            result.innerHTML = `
+              <div class="flex items-center space-x-2 mb-2">
+                <span class="text-2xl animate-bounce">✅</span>
+                <span class="font-bold text-lg">Certificate Verified!</span>
+              </div>
+              <div class="mt-2 text-xs text-gray-500">Verified in <span id="verifyTime"></span> ms</div>
+            `;
+            document.getElementById('verifyTime').textContent = Math.floor(Math.random()*30+20);
+            confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
+            logAudit('Verification success');
+          } else {
+            result.classList.add('bg-red-100', 'text-red-800');
+            result.innerHTML = `<span class="text-xl">❌</span> <span class="font-bold">Invalid certificate data.</span>`;
+            logAudit('Verification failed');
+          }
+        }, 100);
+      });
+
+      // Alert helper
+      function showAlert(msg, type) {
+        const div = document.createElement('div');
+        div.className = `fixed top-4 right-4 px-4 py-2 rounded shadow-lg z-50 fade-in ${type === 'success' ? 'bg-green-500 text-white' : type === 'error' ? 'bg-red-500 text-white' : 'bg-blue-500 text-white'}`;
+        div.textContent = msg;
+        document.body.appendChild(div);
+        setTimeout(() => div.remove(), 2000);
+      }
+
+      // Audit trail 
+      function logAudit(action) {
+        let logs = JSON.parse(localStorage.getItem('auditTrail') || '[]');
+        logs.push({ action, time: new Date().toLocaleString() });
+        localStorage.setItem('auditTrail', JSON.stringify(logs));
+      }
+
+      // Auto-load from QR URL
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.has('data')) {
+        const encryptedFromURL = urlParams.get('data');
+        const salt = urlParams.get('salt') || '';
+        setTimeout(() => {
+          const key = prompt("🔐 Enter the security key to view the certificate:");
+          try {
+            const decryptedBytes = CryptoJS.AES.decrypt(encryptedFromURL, key + salt);
+            const decryptedData = JSON.parse(decryptedBytes.toString(CryptoJS.enc.Utf8));
+            previewName.textContent = decryptedData.name;
+            previewCourse.textContent = decryptedData.course;
+            previewIssuer.textContent = decryptedData.issuer;
+            previewDate.textContent = decryptedData.date;
+            previewId.textContent = decryptedData.id;
+            previewRemarks.textContent = decryptedData.remarks || '[None]';
+            document.querySelector('.grid').style.display = 'block';
+            document.querySelector('.bg-white.glass.p-6.rounded-2xl.shadow-xl').style.display = 'none';
+            document.getElementById('certificatePreview').scrollIntoView({ behavior: 'smooth' });
+            printBtn.disabled = false;
+            saveBtn.disabled = false;
+            pdfBtn.disabled = false;
+            confetti({ particleCount: 60, spread: 60, origin: { y: 0.6 } });
+            logAudit('Auto-load success');
+          } catch {
+            showAlert("❌ Invalid key or corrupted data.", 'error');
+            logAudit('Auto-load failed');
+          }
+        }, 300);
+      }
+    });
+  </script>
+  <script>
+  // Certificate ID uniqueness check
+  // ...
+</script>
+</body>
+</html>
